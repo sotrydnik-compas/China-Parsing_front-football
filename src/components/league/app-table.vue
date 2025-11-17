@@ -240,7 +240,7 @@ const getKey = (key: string, item: RateData) => {
   white-space: nowrap;
 }
 .table .table-row--item:last-child { border-right: 0; }
-.table-row--collapse { display: grid; grid-template-columns: 3fr 6fr 1fr; }
+.table-row--collapse { display: grid; grid-template-columns: 3fr 3fr 4fr; }
 .table-row--collapse:not(:last-of-type) { border-bottom: 1px solid #1f2b3e; }
 .table-row--collapse.gray { background-color: #D0DEEA; }
 .table-row--item.time { font-size: 14px; }

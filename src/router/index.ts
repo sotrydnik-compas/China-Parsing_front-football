@@ -14,6 +14,11 @@ const router = createRouter({
             component: () => import('../views/authPage.vue')
         },
         {
+            path: '/archived_matches',
+            name: 'archived_matches',
+            component: () => import('../views/archivedMatches.vue')
+        },
+        {
             path: '/admin',
             name: 'admin',
             component: () => import('../views/adminPage.vue'),

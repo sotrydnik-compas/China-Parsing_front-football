@@ -19,6 +19,12 @@
                 <li class="header__menu__item" :class="{ active: $route.fullPath === '/' }">
                     <RouterLink to="/">Матчи</RouterLink>
                 </li>
+                <li
+                    class="header__menu__item"
+                    :class="{ active: $route.name === 'archived_matches' }"
+                    >
+                    <RouterLink :to="{ name: 'archived_matches' }">Архивные матчи</RouterLink>
+                </li>
             </ul>
             <div class="header__btn" @click="logOut">
                 <img src="/icons/iconExit.webp" alt="exit" />
@@ -64,10 +70,11 @@ const { logOut } = useAccount()
 .header__menu__item {
     border-radius: 3px;
     background: #fff;
-    padding: 8px 28px;
-    max-width: 200px;
-    width: 100%;
+    padding: 10px 36px;
+    min-width: 180px;
+    text-align: center;
 }
+
 
 .header__menu__item a {
     color: #1f2b3e;

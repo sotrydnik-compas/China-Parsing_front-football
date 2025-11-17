@@ -117,3 +117,71 @@ export const fetchLogsFavorite = async()=>{
         console.error('Error fetching logs favorite', error)
     }
 }
+
+export const fetchArchivedMatches = async (
+  leagueName?: string
+): Promise<ArchivedLeague[]> => {
+  const url = new URL(
+    `${import.meta.env.VITE_API_URL}/get-archived-matches/`
+  );
+
+  if (leagueName) {
+    url.searchParams.set('league_name', leagueName);
+  }
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!res.ok) throw new Error(`get-archived-matches: ${res.status}`);
+
+  const data = await res.json();
+  return data.leagues as ArchivedLeague[];
+};
+
+export const fetchArchivedCoefficients = async (
+  archived_match_id: number
+): Promise<ArchivedCoefficient[]> => {
+  const res = await fetch(`${import.meta.env.VITE_API_URL}/get-archived-coefficients/${archived_match_id}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) throw new Error(`get-archived-coefficients: ${res.status}`);
+  const data = await res.json();
+  return data.archived_coefficients as ArchivedCoefficient[];
+}
+
+export type ArchivedMatch = {
+  id: number;
+  name: string;
+  bookmaker: string;      // 'fb' | 'ob'
+  is_end_game: boolean;
+};
+
+export type ArchivedLeague = {
+  league_name: string;
+  matches: ArchivedMatch[];
+
+}
+
+export type ArchivedCoefficient = {
+  id: number;
+  score_game: string | null;
+
+  oneXtwo_home: string | null;
+  oneXtwo_away: string | null;
+  oneXtwo_draw: string | null;
+
+  total_point: string | null;
+  total_bet_0: string | null;
+  total_bet_1: string | null;
+
+  handicap_point_0: string | null;
+  handicap_bet_0: string | null;
+  handicap_point_1: string | null;
+  handicap_bet_1: string | null;
+
+  time_game: string | null;
+  server_time: string | null;
+};

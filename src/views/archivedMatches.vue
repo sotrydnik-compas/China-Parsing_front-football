@@ -11,6 +11,23 @@ import {
 import { isAdmin } from '@/services/account'
 import { useAccount } from '@/services/account'
 
+
+// функция форматирования created_at
+function formatDateTime(value?: string) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+
+  return d.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+
 const { logOut } = useAccount()
 const isAdminStorageValue = ref(sessionStorage.getItem('isAdmin'))
 
@@ -30,23 +47,86 @@ type CombinedMatch = {
   ob?: ArchivedMatch;
 };
 
-// матчи текущей выбранной лиги, объединённые по имени (FB + OB)
+const MAX_DIFF_MS = 1.5 * 60 * 60 * 1000;
+
+function normalizeWords(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function commonWordsCount(a: string, b: string): number {
+  const wa = normalizeWords(a);
+  const wb = normalizeWords(b);
+  const setB = new Set(wb);
+  let count = 0;
+  for (const w of wa) {
+    if (setB.has(w)) count++;
+  }
+  return count;
+}
+
+function timeDiffOk(a?: string, b?: string): boolean {
+  if (!a || !b) return true; // если нет даты — не режем по времени
+  const da = new Date(a).getTime();
+  const db = new Date(b).getTime();
+  if (!Number.isFinite(da) || !Number.isFinite(db)) return true;
+  return Math.abs(da - db) <= MAX_DIFF_MS;
+}
+
+// матчи текущей выбранной лиги, объединённые по "похожести" имени и времени
 const combinedMatches = computed<CombinedMatch[]>(() => {
   if (!selectedLeagueName.value) return [];
   const league = leagues.value.find(l => l.league_name === selectedLeagueName.value);
   if (!league) return [];
 
-  const map: Record<string, CombinedMatch> = {};
+  const fbMatches = league.matches.filter(m => m.bookmaker === 'fb');
+  const obMatches = league.matches.filter(m => m.bookmaker === 'ob');
 
-  for (const m of league.matches) {
-    if (!map[m.name]) {
-      map[m.name] = { name: m.name };
+  const usedObIds = new Set<number>();
+  const result: CombinedMatch[] = [];
+
+  // для каждого FB ищем лучший OB
+  for (const fb of fbMatches) {
+    let bestOb: ArchivedMatch | undefined;
+    let bestCommon = 0;
+
+    for (const ob of obMatches) {
+      if (usedObIds.has(ob.id)) continue;
+
+      // проверка по времени
+      if (!timeDiffOk(fb.created_at, ob.created_at)) continue;
+
+      const common = commonWordsCount(fb.name, ob.name);
+      if (common >= 2 && common > bestCommon) {
+        bestCommon = common;
+        bestOb = ob;
+      }
     }
-    if (m.bookmaker === 'fb') map[m.name].fb = m;
-    if (m.bookmaker === 'ob') map[m.name].ob = m;
+
+    if (bestOb) {
+      usedObIds.add(bestOb.id);
+      result.push({
+        name: fb.name, // можно ob.name или как-то склеивать, если надо
+        fb,
+        ob: bestOb,
+      });
+    } else {
+      // FB без пары
+      result.push({ name: fb.name, fb });
+    }
   }
 
-  return Object.values(map);
+  // OB, которые не попали ни в одну пару (висят отдельно)
+  for (const ob of obMatches) {
+    if (!usedObIds.has(ob.id)) {
+      result.push({ name: ob.name, ob });
+    }
+  }
+
+  return result;
 });
 
 // какая карточка раскрыта сейчас (по имени матча + названию лиги)
@@ -184,10 +264,21 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
           <button class="match-title" @click="toggleMatch(cm)">
             <span class="league">{{ selectedLeagueName }}</span>
             <span class="name">{{ cm.name }}</span>
-            <span class="arrow">
-              {{ openKey === getCardKey(cm) ? '▲' : '▼' }}
+
+            <span class="right-block">
+              <span
+                class="created-at"
+                v-if="cm.fb?.created_at || cm.ob?.created_at"
+              >
+                {{ formatDateTime(cm.fb?.created_at || cm.ob?.created_at) }}
+              </span>
+
+              <span class="arrow">
+                {{ openKey === getCardKey(cm) ? '▲' : '▼' }}
+              </span>
             </span>
           </button>
+
 
           <transition name="fade">
             <div
@@ -255,8 +346,8 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                 :key="r.id"
                                 >
                                 <td>{{ r.time_game ?? '-' }}</td>
-                                <td>{{ r.score_game ?? '-' }}</td>
-                                <td>
+                                <td class="divider">{{ r.score_game ?? '-' }}</td>
+                                <td class="divider">
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -292,7 +383,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.oneXtwo_away ?? '-' }}
                                   </span>
                                 </td>
-                                <td>
+                                <td class="divider" >
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -318,7 +409,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.handicap_bet_1 ?? '-' }}
                                   </span>
                                 </td>
-                                <td>
+                                <td class="divider">
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -343,7 +434,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.total_bet_1 ?? '-' }}
                                   </span>
                                 </td>
-                                <td>{{ r.server_time }}</td>
+                                <td class="divider">{{ r.server_time }}</td>
                                 </tr>
                             </tbody>
                             </table>
@@ -411,8 +502,8 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                 :key="r.id"
                                 >
                                 <td>{{ r.time_game ?? '-' }}</td>
-                                <td>{{ r.score_game ?? '-' }}</td>
-                                <td>
+                                <td class="divider" >{{ r.score_game ?? '-' }}</td>
+                                <td class="divider">
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -448,7 +539,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.oneXtwo_away ?? '-' }}
                                   </span>
                                 </td>
-                                <td>
+                                <td class="divider">
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -474,7 +565,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.handicap_bet_1 ?? '-' }}
                                   </span>
                                 </td>
-                                <td>
+                                <td class="divider">
                                   <span
                                     :class="
                                       getDeltaClass(
@@ -499,7 +590,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
                                     {{ r.total_bet_1 ?? '-' }}
                                   </span>
                                 </td>
-                                <td>{{ r.server_time }}</td>
+                                <td class="divider">{{ r.server_time }}</td>
                                 </tr>
                             </tbody>
                             </table>
@@ -661,7 +752,7 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
   position: relative;
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 2fr auto;
+  grid-template-columns: 1fr 2fr auto; /* теперь три колонки */
   gap: 8px;
   align-items: center;
   padding: 10px 12px;
@@ -671,6 +762,13 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
   cursor: pointer;
   border: none;
   text-align: left;
+}
+
+.right-block {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  justify-content: flex-end;
 }
 
 .match-title .league {
@@ -685,16 +783,19 @@ function getDeltaClass(curr?: string | null, prev?: string | null) {
   font-size: 16px;
 }
 
+.created-at {
+  font-size: 16px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
 .arrow {
-  position: absolute;
   padding: 6px 4px;
-  top: 50%;
-  right: 10px;
   border-radius: 3px;
   background: #f9f9f9;
   display: flex;
-  transform: translateY(-50%);
-  cursor: pointer;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   line-height: 1;
 }

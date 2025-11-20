@@ -155,8 +155,9 @@ export const fetchArchivedCoefficients = async (
 export type ArchivedMatch = {
   id: number;
   name: string;
-  bookmaker: string;      // 'fb' | 'ob'
+  bookmaker: string;
   is_end_game: boolean;
+  created_at: string;
 };
 
 export type ArchivedLeague = {
